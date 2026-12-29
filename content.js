@@ -46,6 +46,8 @@
   let lastSanCount = -1;
   let lastDomSnapshot = null;
   let lastGameUrl = "";
+  let liveChess = null;
+  let lastBoardFen = "";
   let toastTimer = null;
   let activeAudio = null;
   let activeAudioPriority = 0;
@@ -364,6 +366,66 @@
     return out;
   }
 
+  function domPiecesToBoardFen(pieces) {
+    const grid = Array.from({ length: 8 }, () => Array(8).fill(null));
+    for (const p of pieces || []) {
+      if (p.file < 1 || p.file > 8 || p.rank < 1 || p.rank > 8) continue;
+      const row = 8 - p.rank;
+      const col = p.file - 1;
+      grid[row][col] = p.color === "w" ? p.type.toUpperCase() : p.type;
+    }
+    return grid
+      .map((row) => {
+        let out = "";
+        let empty = 0;
+        for (const cell of row) {
+          if (!cell) empty++;
+          else {
+            if (empty) {
+              out += String(empty);
+              empty = 0;
+            }
+            out += cell;
+          }
+        }
+        if (empty) out += String(empty);
+        return out;
+      })
+      .join("/");
+  }
+
+  function inferCastlingFromPieces(pieces) {
+    const at = new Map();
+    for (const p of pieces || []) {
+      at.set(`${p.file},${p.rank}`, `${p.color}${p.type}`);
+    }
+    let rights = "";
+    if (at.get("5,1") === "wk") {
+      if (at.get("8,1") === "wr") rights += "K";
+      if (at.get("1,1") === "wr") rights += "Q";
+    }
+    if (at.get("5,8") === "bk") {
+      if (at.get("8,8") === "br") rights += "k";
+      if (at.get("1,8") === "br") rights += "q";
+    }
+    return rights || "-";
+  }
+
+  function findMatchingLegalMove(chessBefore, targetBoardFen) {
+    try {
+      for (const mv of chessBefore.moves({ verbose: true })) {
+        const probe = new ChessCtor(chessBefore.fen());
+        probe.move(mv);
+        if (probe.fen().split(" ")[0] === targetBoardFen) {
+          return { chessAfter: probe, lastMove: mv };
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  }
+
   function cleanSan(raw) {
     let s = String(raw || "")
       .replace(/^\d+\.+\s*/, "")
@@ -383,7 +445,11 @@
       "♞": "N",
     };
     for (const [k, v] of Object.entries(map)) s = s.replaceAll(k, v);
-    return s.replace("0-0-0", "O-O-O").replace("0-0", "O-O");
+    s = s.replace("0-0-0", "O-O-O").replace("0-0", "O-O");
+    // Support Turkish SAN letters (Ş->K, V->Q, F->B, A->N)
+    const trMap = { "Ş": "K", V: "Q", F: "B", A: "N" };
+    if (trMap[s[0]]) s = trMap[s[0]] + s.slice(1);
+    return s;
   }
 
   function readSanMoves() {
@@ -884,71 +950,136 @@
     const board = findActiveBoard();
     if (!board) return;
 
+    const Chess = await loadChessJs();
+    if (!Chess) return;
+
     const myColor = getOrientation(board);
     const url = window.location.origin + window.location.pathname;
     const sanMoves = readSanMoves();
     const domPieces = readDomPieces(board, myColor);
-    const domSig = domPieces
-      ? domPieces
-          .map((p) => `${p.color}${p.type}${p.file}${p.rank}`)
-          .sort()
-          .join(",")
-      : null;
+    const domBoardFen = domPieces && domPieces.length >= 2 ? domPiecesToBoardFen(domPieces) : null;
 
-    // New game / URL change (reset per-game flags)
+    // New game / URL change (reset per-game flags and sync liveChess)
     if (url !== lastGameUrl) {
       lastGameUrl = url;
       lastSanCount = sanMoves.length;
       lastProcessedSanKey = `${url}|${sanMoves.length}|${sanMoves[sanMoves.length - 1] || ""}`;
-      lastDomSnapshot = domPieces ? { sig: domSig, pieces: domPieces } : null;
+      lastDomSnapshot = domPieces && domBoardFen ? { sig: domBoardFen, pieces: domPieces } : null;
+      lastBoardFen = domBoardFen || "";
       triggeredHeavyDownInGame = false;
       lastTrappedKnightTime = 0;
+      liveChess = null;
+      if (domBoardFen) {
+        const castling = inferCastlingFromPieces(domPieces);
+        try {
+          liveChess = new Chess(`${domBoardFen} w ${castling} - 0 1`);
+        } catch {
+          liveChess = new Chess();
+        }
+      }
       return;
     }
 
-    // Strategy A: SAN move list advanced
-    let handledBySan = false;
+    // Also reset liveChess if a brand-new game starts on the SAME URL (e.g. Chess.com /play/computer Rematch!)
+    const STARTING_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
+    if (domBoardFen === STARTING_FEN && lastBoardFen && lastBoardFen !== STARTING_FEN) {
+      liveChess = new Chess();
+      lastBoardFen = STARTING_FEN;
+      lastSanCount = 0;
+      lastProcessedSanKey = "";
+      triggeredHeavyDownInGame = false;
+      lastTrappedKnightTime = 0;
+      lastDomSnapshot = domPieces ? { sig: domBoardFen, pieces: domPieces } : null;
+      return;
+    }
+
+    // Strategy A: SAN move list advanced (verified with chess.js)
+    let handledMove = false;
     if (sanMoves.length > lastSanCount && sanMoves.length > 0) {
       const sanKey = `${url}|${sanMoves.length}|${sanMoves[sanMoves.length - 1]}`;
       if (sanKey !== lastProcessedSanKey) {
         lastProcessedSanKey = sanKey;
         lastSanCount = sanMoves.length;
 
-        const Chess = await loadChessJs();
-        if (Chess) {
-          const chess = new Chess();
-          let lastMove = null;
-          let allOk = true;
-          for (const san of sanMoves) {
-            try {
-              lastMove = chess.move(san);
-              if (!lastMove) {
-                allOk = false;
-                break;
-              }
-            } catch {
+        const chess = new Chess();
+        let lastMove = null;
+        let allOk = true;
+        for (const san of sanMoves) {
+          try {
+            lastMove = chess.move(san);
+            if (!lastMove) {
               allOk = false;
               break;
             }
+          } catch {
+            allOk = false;
+            break;
           }
-          if (allOk && lastMove) {
-            handledBySan = true;
-            const evId = classifySanMove(chess, lastMove, myColor);
-            if (evId) triggerEvent(evId);
-          }
+        }
+        if (allOk && lastMove) {
+          handledMove = true;
+          liveChess = chess;
+          lastBoardFen = chess.fen().split(" ")[0];
+          const evId = classifySanMove(chess, lastMove, myColor);
+          if (evId) triggerEvent(evId);
         }
       }
     } else if (sanMoves.length < lastSanCount) {
       lastSanCount = sanMoves.length;
     }
 
-    // Strategy B: DOM piece-diff fallback (handles puzzles, custom FENs, or non-standard move lists)
-    if (domPieces && domSig) {
-      if (!handledBySan && lastDomSnapshot && lastDomSnapshot.sig !== domSig) {
-        const evId = detectDomDiffEvent(lastDomSnapshot.pieces, domPieces, myColor);
-        if (evId) triggerEvent(evId);
+    // Strategy B: Direct DOM Board -> Exact Legal Move Matcher (100% independent of move list!)
+    if (!handledMove && domPieces && domBoardFen && domBoardFen !== lastBoardFen) {
+      let matched = null;
+      if (liveChess) {
+        // Try current turn first
+        matched = findMatchingLegalMove(liveChess, domBoardFen);
+        // If turn was out of sync (e.g. joined mid-game on Black's turn), try flipped turn!
+        if (!matched) {
+          const parts = liveChess.fen().split(" ");
+          parts[1] = parts[1] === "w" ? "b" : "w";
+          parts[3] = "-";
+          try {
+            matched = findMatchingLegalMove(new Chess(parts.join(" ")), domBoardFen);
+          } catch {
+            // ignore
+          }
+        }
       }
-      lastDomSnapshot = { sig: domSig, pieces: domPieces };
+
+      if (matched) {
+        liveChess = matched.chessAfter;
+        lastBoardFen = domBoardFen;
+        const evId = classifySanMove(matched.chessAfter, matched.lastMove, myColor);
+        if (evId) triggerEvent(evId);
+      } else {
+        // Fallback: simple piece-diff event + resync liveChess to new DOM position
+        if (lastDomSnapshot && lastDomSnapshot.sig !== domBoardFen) {
+          const evId = detectDomDiffEvent(lastDomSnapshot.pieces, domPieces, myColor);
+          if (evId) triggerEvent(evId);
+        }
+        lastBoardFen = domBoardFen;
+        const castling = inferCastlingFromPieces(domPieces);
+        try {
+          liveChess = new Chess(`${domBoardFen} ${myColor} ${castling} - 0 1`);
+        } catch {
+          try {
+            liveChess = new Chess(`${domBoardFen} w ${castling} - 0 1`);
+          } catch {
+            liveChess = null;
+          }
+        }
+      }
+      lastDomSnapshot = { sig: domBoardFen, pieces: domPieces };
+    } else if (domPieces && domBoardFen && !lastBoardFen) {
+      lastBoardFen = domBoardFen;
+      lastDomSnapshot = { sig: domBoardFen, pieces: domPieces };
+      const castling = inferCastlingFromPieces(domPieces);
+      try {
+        liveChess = new Chess(`${domBoardFen} w ${castling} - 0 1`);
+      } catch {
+        liveChess = new Chess();
+      }
     }
   }
 
@@ -975,6 +1106,16 @@
     if (msg && msg.type === "PLAY_TEST_EVENT" && msg.eventId) {
       triggerEvent(msg.eventId, true);
       sendResponse({ ok: true });
+      return true;
+    }
+    if (msg && msg.type === "GET_BOARD_STATUS") {
+      const board = findActiveBoard();
+      sendResponse({
+        ok: true,
+        site: IS_CHESS_COM ? "Chess.com" : "Lichess",
+        detected: Boolean(board),
+        fen: lastBoardFen || null,
+      });
       return true;
     }
     return false;

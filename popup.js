@@ -12,6 +12,7 @@ const showToastEl = document.getElementById("showToast");
 const onlyMyMovesEl = document.getElementById("onlyMyMoves");
 const volumeEl = document.getElementById("volume");
 const volLabelEl = document.getElementById("vol-label");
+const boardStatusEl = document.getElementById("board-status");
 const toggleAllBtn = document.getElementById("toggle-all-btn");
 const listEl = document.getElementById("soundboard-list");
 
@@ -172,6 +173,23 @@ if (toggleAllBtn) {
 chrome.storage.local.get({ customSounds: {} }, (stored) => {
   customSounds = stored.customSounds || {};
   renderSoundboard();
+});
+
+// Check live board connection on active tab
+chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+  const tab = tabs && tabs[0];
+  if (!tab || !tab.id || !boardStatusEl) return;
+  if (tab.url && (tab.url.includes("chess.com") || tab.url.includes("lichess.org"))) {
+    chrome.tabs.sendMessage(tab.id, { type: "GET_BOARD_STATUS" }, (res) => {
+      if (chrome.runtime.lastError || !res) {
+        boardStatusEl.textContent = "⚠️ Sekmeyi F5 ile yenileyin";
+        return;
+      }
+      boardStatusEl.textContent = res.detected
+        ? `🟢 ${res.site} Tahtası Bağlı!`
+        : `⚪ ${res.site} — Oyun tahtası bekleniyor`;
+    });
+  }
 });
 
 enabledEl.addEventListener("change", saveSettings);

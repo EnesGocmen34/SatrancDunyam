@@ -1,6 +1,7 @@
 /**
  * FM Yasin Emrah Yağız (Satranç Dünyam) İkonik Replik & Olay Kataloğu.
- * Her replik yalnızca satrançta gerçek anlamına birebir uyan anda tetiklenir.
+ * Her olay yalnızca gerçek anlamına birebir uyan satranç anında çalar.
+ * Birden fazla klibi olan olaylar (files[]) her seferinde rastgele/sırayla çeşitlilik sunar.
  */
 
 window.YE_EVENTS = [
@@ -9,9 +10,17 @@ window.YE_EVENTS = [
     title: "Brilliant / Feda !!",
     emoji: "💎",
     color: "#06b6d4",
-    file: "eller_havada_iste_bu.mp3",
+    files: [
+      "eller_havada_iste_bu.mp3",
+      "vada_brilliant_2.mp3",
+      "geliyor_brilliant.mp3",
+      "tisortumu_yirtacaktim.mp3",
+    ],
     lines: [
-      "Vada brilliant! İşte bu, bu, işte bu! Eller havada! İnanılmaz!",
+      "Vada brilliant! İşte bu, bu, işte bu! Eller havada!",
+      "Brilantım bu! Vada brilliant! İşte bu!",
+      "Geliyor oğlum, Brilliant move! Havasını alacağız!",
+      "Tişörtümü yırtacaktım, ne fedaydı ya!",
     ],
   },
   {
@@ -19,9 +28,11 @@ window.YE_EVENTS = [
     title: "Şah Mat (Kazandın)",
     emoji: "🏆",
     color: "#22c55e",
-    file: "benimle_oynama.mp3",
+    files: ["benimle_oynama.mp3", "en_buyuk_kim.mp3", "en_guzel_biziz.mp3"],
     lines: [
       "Söyledim sana şansını zorlama, uğurlar olsun benimle oynama!",
+      "İşte bu, bu, bu! En büyük kim?! En büyük biziz hocam!",
+      "En güzel biziz, en özel de biziz! İşte bu be!",
     ],
   },
   {
@@ -29,109 +40,121 @@ window.YE_EVENTS = [
     title: "Çatal (Fork)",
     emoji: "🍴",
     color: "#f59e0b",
-    file: "catalovski.mp3",
-    lines: [
-      "Taktiğin kralı var be! Çatalowskiler, şiş kebaplar, denizli tavalar!",
-    ],
+    files: ["catalovski.mp3"],
+    lines: ["Taktiğin kralı var be! Çatalowskiler, şiş kebaplar, denizli tavalar!"],
   },
   {
     id: "passed_pawn_march",
-    title: "Gülbatur (Piyon 6./7. Yatay)",
+    title: "Gülbatur (Geçer Piyon 6./7. Yatay)",
     emoji: "🐎",
     color: "#f97316",
-    file: "gulbatur_sah.mp3",
-    lines: [
-      "Tamam bunu da sür bir şey olmaz! Hadi Gül Batur, hadi Gül Batur! Sür bunu!",
-    ],
+    files: ["gulbatur_sah.mp3"],
+    lines: ["Tamam, hadi Gül Batur! Hadi Gül Batur!"],
   },
   {
     id: "promotion",
     title: "Piyon Vezir Oldu (Terfi)",
     emoji: "🚀",
     color: "#a855f7",
-    file: "sahbatur_terfi.mp3",
-    lines: [
-      "Sürüyorum sürüyor, vezir çıkıyorum, vezir çıkıyor!",
-    ],
+    files: ["sahbatur_terfi.mp3"],
+    lines: ["Sürüyorum sürüyor, vezir çıkıyorum, vezir çıkıyor!"],
   },
   {
     id: "rook_7th_rank",
     title: "Kale 7./8. Yataya İndi",
     emoji: "🤿",
     color: "#0ea5e9",
-    file: "tupsuz_dalarim.mp3",
-    lines: [
-      "Hocam ben buraya dalarım! Vallahi dalarım! Dalaman kurtulaman!",
-    ],
+    files: ["tupsuz_dalarim.mp3"],
+    lines: ["Hocam ben buraya dalarım! Vallahi dalarım! Dalaman kurtulaman!"],
   },
   {
     id: "queen_capture",
     title: "Rakip Veziri Yedin",
     emoji: "👑",
     color: "#10b981",
-    file: "vezir_dustu.mp3",
-    lines: [
-      "Aha vezir düştü! Selametle kardeşim, vezir ızgara, yelkenler fora!",
-    ],
+    files: ["vezir_dustu.mp3"],
+    lines: ["Aha vezir düştü! Selametle kardeşim, vezir ızgara, yelkenler fora!"],
   },
   {
     id: "queen_blunder",
-    title: "Kendi Vezirini Verdin",
+    title: "Veziri Boşa Koydun",
     emoji: "😱",
     color: "#dc2626",
-    file: "vezir_gitti.mp3",
-    lines: [
-      "Oğlum veziri verdim! Korkmayın oğlum ya, geri alırız be!",
-    ],
+    files: ["vezir_gitti.mp3"],
+    lines: ["Dur Allah aşkına! Arkadaşlar veziri verdim!"],
   },
   {
     id: "rook_blunder",
-    title: "Kendi Kaleni Verdin",
+    title: "Kaleyi Boşa Verdin",
     emoji: "💥",
     color: "#e11d48",
-    file: "tas_dustu.mp3",
+    files: ["tas_dustu.mp3", "beles_kale.mp3", "defansa_gelin_kale.mp3"],
     lines: [
-      "Oğlum kale gitti! Defansa gelin! Kale düştü arkadaşlar!",
+      "Kale düştü! Arkadaşlar kale düştü!",
+      "Beleş kale verdim abi! Bu benim yıkılışım abi!",
+      "Allah'ını seven defansa gelsin! Kale gitti oğlum!",
+    ],
+  },
+  {
+    id: "knight_trapped",
+    title: "At Sıkıştı (Izgara Tehlikesi)",
+    emoji: "🐴",
+    color: "#f59e0b",
+    files: ["atimiz_izgara.mp3"],
+    lines: ["Bir dakika oğlum, atımız ızgara olmasın! Hocam atı geri gel!"],
+  },
+  {
+    id: "diagonal_blunder",
+    title: "Çaprazı Uyuduk (Uzun Çapraz)",
+    emoji: "😵",
+    color: "#f97316",
+    files: ["caprazi_uyuduk.mp3"],
+    lines: ["Ben bu hamleye güvendim, bunu kaçırdım abi! Çaprazı uyuduk!"],
+  },
+  {
+    id: "skewer_hit",
+    title: "Şiş Yedin (Skewer)",
+    emoji: "🍢",
+    color: "#ef4444",
+    files: ["sisledi_abi.mp3", "ay_sisteydik.mp3"],
+    lines: [
+      "Adam ilmek ilmek işledi bizi abi! Şişledi, aldı bizi!",
+      "Bak ben sana söyleyeyim, ay şişteydik abi!",
     ],
   },
   {
     id: "castling",
-    title: "Rok Atma",
+    title: "Rok Attın",
     emoji: "🏰",
     color: "#6366f1",
-    file: "rok.mp3",
-    lines: [
-      "Bak kaşınma bak! Yapmazsan roku, yersin oku!",
-    ],
+    files: ["rok.mp3"],
+    lines: ["Bak kaşınma bak! Yapmazsan roku, yersin oku!"],
   },
   {
-    id: "sneaky_trap",
-    title: "Sinsi Taktik (En Passant / Çifte Şah)",
-    emoji: "😴",
-    color: "#8b5cf6",
-    file: "uyuturum.mp3",
-    lines: [
-      "Haydi Yasin! Uyuturum, uyuturum!",
-    ],
+    id: "opp_castling",
+    title: "Rakip Rok Attı (Gemileri Yaktı)",
+    emoji: "⛵",
+    color: "#6366f1",
+    files: ["gemileri_yakti.mp3"],
+    lines: ["Aa rok attı, rok attı! O gemileri yaktı!"],
   },
   {
-    id: "defense_alarm",
-    title: "Defans Alarmı (Pat / Kritik Tehdit)",
-    emoji: "🛡️",
-    color: "#94a3b8",
-    file: "pat.mp3",
-    lines: [
-      "Arkadaşlar bir şey oluyor! Allah'ını seven defansa gelsin!",
-    ],
+    id: "heavy_material_down",
+    title: "6+ Puan Geri Düştün",
+    emoji: "🤯",
+    color: "#ef4444",
+    files: ["oglum_bittik.mp3"],
+    lines: ["Oğlum bittik biz ya! Bu 1600 falan değil ya, bu 2600!"],
   },
   {
     id: "checkmate_loss",
     title: "Mat Oldun (Kayıp)",
     emoji: "💀",
     color: "#ef4444",
-    file: "kayip.mp3",
+    files: ["kayip.mp3", "boyle_sans_olmaz.mp3"],
     lines: [
-      "Bu adam da ne yapıyor ya? Mat olduk, mat etti adam bizi! Tamam terk...",
+      "Mat olduk, mat etti adam bizi! Tamam terk...",
+      "Böyle şans olmaz abi! Mat olduk değil mi?",
     ],
   },
 ];

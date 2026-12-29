@@ -15,16 +15,19 @@
     checkmate_win: 100,
     checkmate_loss: 100,
     brilliant_sac: 96,
-    defense_alarm: 92,
     fork: 90,
     queen_capture: 85,
     queen_blunder: 85,
-    sneaky_trap: 80,
+    heavy_material_down: 82,
     promotion: 78,
     rook_7th_rank: 72,
     passed_pawn_march: 68,
-    rook_blunder: 62,
+    skewer_hit: 66,
+    rook_blunder: 64,
+    diagonal_blunder: 62,
+    knight_trapped: 58,
     castling: 50,
+    opp_castling: 44,
   };
 
   const DEFAULT_SETTINGS = {
@@ -46,6 +49,9 @@
   let activeAudio = null;
   let activeAudioPriority = 0;
   let lastTriggerTime = 0;
+  let triggeredHeavyDownInGame = false;
+  let lastTrappedKnightTime = 0;
+  const clipRotationIdx = {};
 
   // Unlock browser audio on first user interaction
   let sharedAudioCtx = null;
@@ -223,7 +229,11 @@
     }
     lastTriggerTime = now;
 
-    const line = ev.lines[Math.floor(Math.random() * ev.lines.length)] || ev.title;
+    const filesList = Array.isArray(ev.files) && ev.files.length ? ev.files : ev.file ? [ev.file] : [];
+    const rotIdx = (clipRotationIdx[eventId] || 0) % Math.max(1, filesList.length);
+    clipRotationIdx[eventId] = rotIdx + 1;
+    const chosenFile = filesList[rotIdx] || null;
+    const line = (ev.lines && ev.lines[rotIdx % ev.lines.length]) || ev.title;
     showToast(ev, line);
 
     // 1. Custom uploaded audio in chrome.storage.local
@@ -233,8 +243,8 @@
     }
 
     // 2. Bundled sounds/<file> inside extension folder
-    if (ev.file) {
-      const ok = await tryPlayAudioUrl(chrome.runtime.getURL(`sounds/${ev.file}`), prio);
+    if (chosenFile) {
+      const ok = await tryPlayAudioUrl(chrome.runtime.getURL(`sounds/${chosenFile}`), prio);
       if (ok) return;
     }
 
@@ -692,18 +702,149 @@
     return true;
   }
 
+  function isHangingQueenBlunder(chessAfter, lastMove) {
+    // Only trigger "vezir_gitti" if our Queen was genuinely blundered (NOT a fair Queen-for-Queen trade!)
+    if (lastMove.piece === "q" && chessAfter.isAttacked(lastMove.to, chessAfter.turn())) {
+      return false;
+    }
+    return true;
+  }
+
+  function getMaterialBalance(chess, myColor) {
+    const vals = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+    let diff = 0;
+    for (const row of chess.board()) {
+      for (const cell of row) {
+        if (!cell) continue;
+        diff += cell.color === myColor ? vals[cell.type] : -vals[cell.type];
+      }
+    }
+    return diff;
+  }
+
+  /**
+   * Detects when one of OUR knights is trapped / about to be grilled ("Atımız ızgara olmasın!"):
+   * Knight has 0 safe escape squares (every legal jump square is attacked by enemy pawns or
+   * defended/cheaper pieces) and is advanced/exposed or currently under threat.
+   */
+  function hasTrappedKnight(chess, myColor) {
+    if (chess.turn() !== myColor) return false;
+    if (Date.now() - lastTrappedKnightTime < 25000) return false;
+    const enemy = myColor === "w" ? "b" : "w";
+    const board = chess.board();
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const cell = board[r][c];
+        if (!cell || cell.color !== myColor || cell.type !== "n") continue;
+        const rank = parseInt(cell.square[1], 10);
+        const isExposed =
+          chess.isAttacked(cell.square, enemy) ||
+          (myColor === "w" ? rank >= 5 : rank <= 4);
+        if (!isExposed) continue;
+
+        const moves = chess.moves({ square: cell.square, verbose: true });
+        if (moves.length === 0) {
+          lastTrappedKnightTime = Date.now();
+          return true;
+        }
+        const hasSafeEscape = moves.some((mv) => {
+          const probe = new ChessCtor(chess.fen());
+          probe.move(mv);
+          if (!probe.isAttacked(mv.to, enemy)) return true;
+          // Safe if capturing equal/higher piece or enemy only attacks with higher piece while defended
+          const capVal = mv.captured ? PIECE_VALUES[mv.captured] || 1 : 0;
+          return capVal >= 3;
+        });
+        if (!hasSafeEscape) {
+          lastTrappedKnightTime = Date.now();
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Detects when opponent's Bishop or Queen just captured our undefended piece along a long diagonal (>= 3 squares).
+   */
+  function isLongDiagonalBlunder(chessAfter, lastMove) {
+    if (lastMove.piece !== "b" && lastMove.piece !== "q") return false;
+    if (!lastMove.captured || lastMove.captured === "p") return false;
+    const df = Math.abs(lastMove.to.charCodeAt(0) - lastMove.from.charCodeAt(0));
+    const dr = Math.abs(parseInt(lastMove.to[1], 10) - parseInt(lastMove.from[1], 10));
+    if (df !== dr || df < 3) return false;
+    // Only if our piece was genuinely lost (not a fair recapture of equal/higher value)
+    const capVal = PIECE_VALUES[lastMove.captured] || 1;
+    const attackerVal = PIECE_VALUES[lastMove.piece] || 1;
+    const canRecapture = chessAfter.isAttacked(lastMove.to, chessAfter.turn());
+    return !canRecapture || capVal > attackerVal;
+  }
+
+  /**
+   * Detects when opponent's slider (B/R/Q) gives a Skewer (attacks our King or Queen with
+   * another valuable piece of ours directly behind it on the same ray).
+   */
+  function isSkewerAgainstUs(chessAfter, lastMove, myColor) {
+    if (!["b", "r", "q"].includes(lastMove.piece)) return false;
+    const dirs =
+      lastMove.piece === "b"
+        ? [[1, 1], [1, -1], [-1, 1], [-1, -1]]
+        : lastMove.piece === "r"
+        ? [[1, 0], [-1, 0], [0, 1], [0, -1]]
+        : [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]];
+    const sf = lastMove.to.charCodeAt(0) - 97;
+    const sr = parseInt(lastMove.to[1], 10) - 1;
+    const files = "abcdefgh";
+
+    for (const [df, dr] of dirs) {
+      let first = null;
+      let second = null;
+      for (let step = 1; step < 8; step++) {
+        const nf = sf + df * step;
+        const nr = sr + dr * step;
+        if (nf < 0 || nf > 7 || nr < 0 || nr > 7) break;
+        const piece = chessAfter.get(`${files[nf]}${nr + 1}`);
+        if (!piece) continue;
+        if (!first) {
+          if (piece.color !== myColor) break;
+          first = piece;
+        } else {
+          if (piece.color === myColor) second = piece;
+          break;
+        }
+      }
+      if (
+        first &&
+        second &&
+        (first.type === "k" || first.type === "q") &&
+        ["q", "r", "b", "n"].includes(second.type)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function classifySanMove(chess, lastMove, myColor) {
     const isMine = lastMove.color === myColor;
     if (settings.onlyMyMoves && !isMine && !chess.isGameOver()) return null;
 
     if (chess.isCheckmate()) return isMine ? "checkmate_win" : "checkmate_loss";
-    if (chess.isStalemate() || chess.isDraw()) return "defense_alarm";
+    if (chess.isStalemate() || chess.isDraw()) return null;
     if (isMine && isBrilliantSacrifice(chess, lastMove)) return "brilliant_sac";
     if (isMine && isForkMove(chess, lastMove)) return "fork";
-    if (isMine && (isDoubleCheck(chess, lastMove.color) || lastMove.flags.includes("e"))) {
-      return "sneaky_trap";
+    if (lastMove.captured === "q") {
+      if (isMine) return "queen_capture";
+      if (isHangingQueenBlunder(chess, lastMove)) return "queen_blunder";
+      return null;
     }
-    if (lastMove.captured === "q") return isMine ? "queen_capture" : "queen_blunder";
+
+    // Check -6+ material deficit ("Oğlum bittik biz ya! Bu 2600!")
+    if (!isMine && !triggeredHeavyDownInGame && getMaterialBalance(chess, myColor) <= -6) {
+      triggeredHeavyDownInGame = true;
+      return "heavy_material_down";
+    }
+
     if (isMine && lastMove.promotion) return "promotion";
     if (isMine && lastMove.piece === "r") {
       const fromRank = parseInt(lastMove.from[1], 10);
@@ -716,8 +857,22 @@
       }
     }
     if (isMine && isPassedPawnPush(chess, lastMove)) return "passed_pawn_march";
-    if (!isMine && lastMove.captured === "r") return "rook_blunder";
-    if (isMine && (lastMove.flags.includes("k") || lastMove.flags.includes("q"))) return "castling";
+
+    if (!isMine) {
+      if (isSkewerAgainstUs(chess, lastMove, myColor)) return "skewer_hit";
+      if (isLongDiagonalBlunder(chess, lastMove)) return "diagonal_blunder";
+      if (
+        lastMove.captured === "r" &&
+        !(lastMove.piece === "r" && chess.isAttacked(lastMove.to, chess.turn()))
+      ) {
+        return "rook_blunder";
+      }
+      if (hasTrappedKnight(chess, myColor)) return "knight_trapped";
+    }
+
+    if (lastMove.flags.includes("k") || lastMove.flags.includes("q")) {
+      return isMine ? "castling" : "opp_castling";
+    }
     return null;
   }
 
@@ -737,12 +892,14 @@
           .join(",")
       : null;
 
-    // New game / URL change (do not auto-play anything on game start)
+    // New game / URL change (reset per-game flags)
     if (url !== lastGameUrl) {
       lastGameUrl = url;
       lastSanCount = sanMoves.length;
       lastProcessedSanKey = `${url}|${sanMoves.length}|${sanMoves[sanMoves.length - 1] || ""}`;
       lastDomSnapshot = domPieces ? { sig: domSig, pieces: domPieces } : null;
+      triggeredHeavyDownInGame = false;
+      lastTrappedKnightTime = 0;
       return;
     }
 

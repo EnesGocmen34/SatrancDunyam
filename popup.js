@@ -15,6 +15,7 @@ const listEl = document.getElementById("soundboard-list");
 
 let customSounds = {};
 let previewAudio = null;
+const previewIdx = {};
 
 function updateVolLabel() {
   if (volLabelEl) {
@@ -54,7 +55,10 @@ function playLocalPreview(ev) {
     previewAudio.pause();
     previewAudio = null;
   }
-  const src = customSounds[ev.id] || chrome.runtime.getURL(`sounds/${ev.file}`);
+  const filesList = Array.isArray(ev.files) && ev.files.length ? ev.files : ev.file ? [ev.file] : [];
+  const idx = (previewIdx[ev.id] || 0) % Math.max(1, filesList.length);
+  previewIdx[ev.id] = idx + 1;
+  const src = customSounds[ev.id] || chrome.runtime.getURL(`sounds/${filesList[idx]}`);
   previewAudio = new Audio(src);
   previewAudio.volume = vol;
   previewAudio.play().catch(() => {});
@@ -64,11 +68,13 @@ function renderSoundboard() {
   listEl.innerHTML = "";
   for (const ev of window.YE_EVENTS || []) {
     const hasCustom = Boolean(customSounds[ev.id]);
+    const count = Array.isArray(ev.files) ? ev.files.length : 1;
+    const tagText = hasCustom ? "ÖZEL MP3" : count > 1 ? `${count} MP3` : "MP3";
     const row = document.createElement("div");
     row.className = "sb-item";
     row.innerHTML = `
       <div class="sb-info">
-        <div class="sb-title">${ev.emoji} ${ev.title} <span class="sb-mp3-tag">${hasCustom ? "ÖZEL MP3" : "MP3"}</span></div>
+        <div class="sb-title">${ev.emoji} ${ev.title} <span class="sb-mp3-tag">${tagText}</span></div>
         <div class="sb-sub" title="${ev.lines[0]}">"${ev.lines[0]}"</div>
       </div>
       <div class="sb-actions">

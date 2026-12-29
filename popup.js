@@ -1,0 +1,132 @@
+const DEFAULT_SETTINGS = {
+  enabled: true,
+  volume: 0.9,
+  ttsFallback: false,
+  showToast: true,
+  onlyMyMoves: false,
+};
+
+const enabledEl = document.getElementById("enabled");
+const showToastEl = document.getElementById("showToast");
+const onlyMyMovesEl = document.getElementById("onlyMyMoves");
+const volumeEl = document.getElementById("volume");
+const volLabelEl = document.getElementById("vol-label");
+const listEl = document.getElementById("soundboard-list");
+
+let customSounds = {};
+let previewAudio = null;
+
+function updateVolLabel() {
+  if (volLabelEl) {
+    volLabelEl.textContent = `${Math.round(parseFloat(volumeEl.value) * 100)}%`;
+  }
+}
+
+function saveSettings() {
+  updateVolLabel();
+  chrome.storage.sync.set({
+    enabled: enabledEl.checked,
+    showToast: showToastEl.checked,
+    ttsFallback: false,
+    onlyMyMoves: onlyMyMovesEl.checked,
+    volume: parseFloat(volumeEl.value),
+  });
+}
+
+function playPopupPreview(ev) {
+  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+    const tab = tabs && tabs[0];
+    if (tab && tab.id && tab.url && (tab.url.includes("chess.com") || tab.url.includes("lichess.org"))) {
+      chrome.tabs.sendMessage(tab.id, { type: "PLAY_TEST_EVENT", eventId: ev.id }, () => {
+        if (chrome.runtime.lastError) {
+          playLocalPreview(ev);
+        }
+      });
+    } else {
+      playLocalPreview(ev);
+    }
+  });
+}
+
+function playLocalPreview(ev) {
+  const vol = parseFloat(volumeEl.value) || 0.9;
+  if (previewAudio) {
+    previewAudio.pause();
+    previewAudio = null;
+  }
+  const src = customSounds[ev.id] || chrome.runtime.getURL(`sounds/${ev.file}`);
+  previewAudio = new Audio(src);
+  previewAudio.volume = vol;
+  previewAudio.play().catch(() => {});
+}
+
+function renderSoundboard() {
+  listEl.innerHTML = "";
+  for (const ev of window.YE_EVENTS || []) {
+    const hasCustom = Boolean(customSounds[ev.id]);
+    const row = document.createElement("div");
+    row.className = "sb-item";
+    row.innerHTML = `
+      <div class="sb-info">
+        <div class="sb-title">${ev.emoji} ${ev.title} <span class="sb-mp3-tag">${hasCustom ? "ÖZEL MP3" : "MP3"}</span></div>
+        <div class="sb-sub" title="${ev.lines[0]}">"${ev.lines[0]}"</div>
+      </div>
+      <div class="sb-actions">
+        <button class="sb-btn" data-action="play" title="Dinle / Test Et">▶</button>
+        <button class="sb-btn" data-action="upload" title="Kendi MP3 klibinle değiştir">📁</button>
+        ${hasCustom ? '<button class="sb-btn sb-btn-del" data-action="delete" title="Varsayılan MP3\'e dön">🗑</button>' : ""}
+      </div>
+    `;
+
+    row.querySelector('[data-action="play"]').addEventListener("click", () => playPopupPreview(ev));
+
+    row.querySelector('[data-action="upload"]').addEventListener("click", () => {
+      const inp = document.createElement("input");
+      inp.type = "file";
+      inp.accept = "audio/*";
+      inp.onchange = () => {
+        const file = inp.files && inp.files[0];
+        if (!file) return;
+        if (file.size > 2 * 1024 * 1024) {
+          alert("Lütfen 2 MB altında bir ses klibi (.mp3/.wav) seçin.");
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          customSounds[ev.id] = reader.result;
+          chrome.storage.local.set({ customSounds }, renderSoundboard);
+        };
+        reader.readAsDataURL(file);
+      };
+      inp.click();
+    });
+
+    const delBtn = row.querySelector('[data-action="delete"]');
+    if (delBtn) {
+      delBtn.addEventListener("click", () => {
+        delete customSounds[ev.id];
+        chrome.storage.local.set({ customSounds }, renderSoundboard);
+      });
+    }
+
+    listEl.appendChild(row);
+  }
+}
+
+chrome.storage.sync.get(DEFAULT_SETTINGS, (stored) => {
+  enabledEl.checked = Boolean(stored.enabled);
+  showToastEl.checked = Boolean(stored.showToast);
+  onlyMyMovesEl.checked = Boolean(stored.onlyMyMoves);
+  volumeEl.value = String(stored.volume ?? 0.9);
+  updateVolLabel();
+});
+
+chrome.storage.local.get({ customSounds: {} }, (stored) => {
+  customSounds = stored.customSounds || {};
+  renderSoundboard();
+});
+
+enabledEl.addEventListener("change", saveSettings);
+showToastEl.addEventListener("change", saveSettings);
+onlyMyMovesEl.addEventListener("change", saveSettings);
+volumeEl.addEventListener("input", saveSettings);

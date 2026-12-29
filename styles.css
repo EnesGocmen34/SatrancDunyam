@@ -1,0 +1,54 @@
+#ye-meme-toast {
+  position: fixed;
+  top: 24px;
+  left: 50%;
+  transform: translate(-50%, -24px) scale(0.92);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 9999999;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: rgba(17, 20, 28, 0.96);
+  color: #ffffff;
+  border: 2px solid var(--ye-accent, #f59e0b);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6), 0 0 22px rgba(245, 158, 11, 0.25);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  transition: opacity 0.22s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  max-width: 90vw;
+}
+
+#ye-meme-toast.ye-toast-show {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+.ye-toast-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  flex-shrink: 0;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+}
+
+.ye-toast-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ye-toast-tag {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--ye-accent, #f59e0b);
+  text-transform: uppercase;
+}
+
+.ye-toast-line {
+  font-size: 15px;
+  font-weight: 800;
+  color: #f9fafb;
+}

@@ -14,6 +14,7 @@
   const EVENT_PRIORITY = {
     checkmate_win: 100,
     checkmate_loss: 100,
+    brilliant_sac: 96,
     stalemate_draw: 95,
     fork: 90,
     queen_capture: 85,
@@ -25,7 +26,6 @@
     capture_big: 55,
     castling: 50,
     check: 40,
-    game_start: 30,
   };
 
   const DEFAULT_SETTINGS = {
@@ -579,12 +579,95 @@
     }
   }
 
+  function hasChessComBrilliantBadge() {
+    if (!IS_CHESS_COM) return false;
+    const activeNode = document.querySelector(
+      ".node.selected, .main-line-ply.selected, .node:last-child, .main-line-ply:last-child"
+    );
+    if (!activeNode) return false;
+    if (
+      activeNode.querySelector(
+        ".brilliant, [class*='brilliant'], [data-classification='brilliant']"
+      )
+    ) {
+      return true;
+    }
+    return (activeNode.textContent || "").includes("!!");
+  }
+
+  /**
+   * Pure chess.js Brilliant / Tactical Sacrifice Detector (zero engine required!):
+   * Detects when YOU sacrifice a valuable piece (N/B/R/Q) onto an enemy-attacked square
+   * (undefended or capturable by a cheaper piece) with immediate tactical impact:
+   *  - Gives Check (e.g. Greek Gift Bxh7+, Nxf7+, Rxf7+, Qxh7+), OR
+   *  - Lands a Fork, OR
+   *  - Smashes a defended target directly adjacent to the enemy King!
+   */
+  function isBrilliantSacrifice(chessAfter, lastMove) {
+    try {
+      if (hasChessComBrilliantBadge()) return true;
+
+      const mover = lastMove.color;
+      const enemy = mover === "w" ? "b" : "w";
+      const pieceVal = PIECE_VALUES[lastMove.piece] || 1;
+      if (pieceVal < 3 || lastMove.piece === "k") return false;
+
+      // Must actually risk material (attacked by enemy, and not an equal/higher capture)
+      if (!chessAfter.isAttacked(lastMove.to, enemy)) return false;
+      const capturedVal = lastMove.captured ? PIECE_VALUES[lastMove.captured] || 1 : 0;
+      if (capturedVal >= pieceVal) return false;
+
+      // Check if enemy can actually capture the sacrificed piece for net material gain
+      const enemyReplies = chessAfter.moves({ verbose: true }).filter((m) => m.to === lastMove.to);
+      if (!enemyReplies.length) return false;
+
+      const isDefended = chessAfter.isAttacked(lastMove.to, mover);
+      const canWinMaterial = enemyReplies.some((em) => {
+        const attackerVal = PIECE_VALUES[em.piece] || 1;
+        return !isDefended || attackerVal < pieceVal;
+      });
+      if (!canWinMaterial) return false;
+
+      // Must have immediate tactical punch (so random blunders don't count as Brilliant!)
+      if (chessAfter.isCheck()) return true;
+      if (isForkMove(chessAfter, lastMove)) return true;
+
+      // Capturing a target right next to the enemy King (King-shelter demolition!)
+      if (lastMove.captured) {
+        const board = chessAfter.board();
+        let ekFile = -1;
+        let ekRank = -1;
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const cell = board[r][c];
+            if (cell && cell.color === enemy && cell.type === "k") {
+              ekFile = cell.square.charCodeAt(0) - 97;
+              ekRank = parseInt(cell.square[1], 10);
+              break;
+            }
+          }
+        }
+        if (ekFile >= 0) {
+          const toFile = lastMove.to.charCodeAt(0) - 97;
+          const toRank = parseInt(lastMove.to[1], 10);
+          if (Math.abs(toFile - ekFile) <= 1 && Math.abs(toRank - ekRank) <= 1) {
+            return true;
+          }
+        }
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
   function classifySanMove(chess, lastMove, myColor) {
     const isMine = lastMove.color === myColor;
     if (settings.onlyMyMoves && !isMine && !chess.isGameOver()) return null;
 
     if (chess.isCheckmate()) return isMine ? "checkmate_win" : "checkmate_loss";
     if (chess.isStalemate() || chess.isDraw()) return "stalemate_draw";
+    if (isMine && isBrilliantSacrifice(chess, lastMove)) return "brilliant_sac";
     if (isMine && isForkMove(chess, lastMove)) return "fork";
     if (isMine && isDoubleCheck(chess, lastMove.color)) return "double_check";
     if (lastMove.captured === "q") return isMine ? "queen_capture" : "queen_blunder";
@@ -622,15 +705,12 @@
           .join(",")
       : null;
 
-    // New game / URL change
+    // New game / URL change (do not auto-play anything on game start)
     if (url !== lastGameUrl) {
       lastGameUrl = url;
       lastSanCount = sanMoves.length;
       lastProcessedSanKey = `${url}|${sanMoves.length}|${sanMoves[sanMoves.length - 1] || ""}`;
       lastDomSnapshot = domPieces ? { sig: domSig, pieces: domPieces } : null;
-      if (sanMoves.length === 0) {
-        triggerEvent("game_start");
-      }
       return;
     }
 

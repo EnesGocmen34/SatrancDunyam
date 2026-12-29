@@ -5,9 +5,9 @@
 ## Özellikler
 - **Lichess.org & Chess.com Desteği:** Aktif tahtayı ve hamleleri otomatik algılar (SAN + DOM yedeği).
 - **14 Hazır Gerçek MP3 Ses Klibi** (TTS yok, tamamı ses dengeli `.mp3`):
+  - 💎 **Brilliant / Feda (`!!`):** *"Vada brilliant! İşte bu, bu, işte bu! Eller havada! İnanılmaz!"*
+  - 🏆 **Şah Mat / Galibiyet:** *"Söyledim sana şansını zorlama, uğurlar olsun benimle oynama!"*
   - 🍴 **Çatal (Fork):** *"Taktiğin kralı var be! Çatalowskiler, şiş kebaplar, denizli tavalar!"*
-  - 🙌 **Şah Mat / Galibiyet:** *"Vada brilliant! İşte bu, bu, işte bu! Eller havada!"*
-  - 🎬 **Maç Başlangıcı:** *"Söyledim sana şansını zorlama, uğurlar olsun benimle oynama!"*
   - 🤿 **Kale 7./8. Yataya İnince:** *"Hocam ben buraya dalarım! Dalaman kurtulaman!"*
   - 🏰 **Rok Atma:** *"Bak kaşınma bak! Yapmazsan roku, yersin oku!"*
   - 👑 **Rakip Veziri Yedin:** *"Aha vezir düştü! Selametle kardeşim, vezir ızgara, yelkenler fora!"*

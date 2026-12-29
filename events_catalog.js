@@ -113,13 +113,13 @@ window.YE_EVENTS = [
   },
   {
     id: "skewer_hit",
-    title: "Şiş Yedin (Skewer)",
+    title: "Şiş Yedin (Fil / Kale / Vezir)",
     emoji: "🍢",
     color: "#ef4444",
-    files: ["sisledi_abi.mp3", "ay_sisteydik.mp3"],
+    files: ["ay_sisteydik.mp3", "sisledi_abi.mp3"],
     lines: [
-      "Adam ilmek ilmek işledi bizi abi! Şişledi, aldı bizi!",
       "Bak ben sana söyleyeyim, ay şişteydik abi!",
+      "Adam ilmek ilmek işledi bizi abi! Şişledi, aldı bizi!",
     ],
   },
   {

@@ -36,6 +36,7 @@
     ttsFallback: false,
     showToast: true,
     onlyMyMoves: false,
+    disabledEvents: {},
   };
 
   let settings = { ...DEFAULT_SETTINGS };
@@ -216,6 +217,7 @@
 
   async function triggerEvent(eventId, isManualTest = false) {
     if (!settings.enabled && !isManualTest) return;
+    if (!isManualTest && settings.disabledEvents && settings.disabledEvents[eventId]) return;
     const ev = window.YE_EVENTS_MAP && window.YE_EVENTS_MAP[eventId];
     if (!ev) return;
 
@@ -816,8 +818,9 @@
       if (
         first &&
         second &&
-        (first.type === "k" || first.type === "q") &&
-        ["q", "r", "b", "n"].includes(second.type)
+        ["k", "q", "r"].includes(first.type) &&
+        ["q", "r", "b", "n"].includes(second.type) &&
+        (PIECE_VALUES[first.type] >= PIECE_VALUES[second.type] || first.type === "r")
       ) {
         return true;
       }

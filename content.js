@@ -15,17 +15,16 @@
     checkmate_win: 100,
     checkmate_loss: 100,
     brilliant_sac: 96,
-    stalemate_draw: 95,
+    defense_alarm: 92,
     fork: 90,
     queen_capture: 85,
     queen_blunder: 85,
-    double_check: 80,
-    promotion: 75,
-    rook_7th_rank: 70,
-    en_passant: 65,
-    capture_big: 55,
+    sneaky_trap: 80,
+    promotion: 78,
+    rook_7th_rank: 72,
+    passed_pawn_march: 68,
+    rook_blunder: 62,
     castling: 50,
-    check: 40,
   };
 
   const DEFAULT_SETTINGS = {
@@ -500,8 +499,10 @@
     }
     // Pawn promoted to Queen
     if (countOf(curr, myColor, "q") > countOf(prev, myColor, "q")) return "promotion";
-    // Rook captured
-    if (countOf(curr, oppColor, "r") < countOf(prev, oppColor, "r")) return "capture_big";
+    // Rook lost by us -> "Oğlum kale gitti! Defansa gelin!"
+    if (!settings.onlyMyMoves && countOf(curr, myColor, "r") < countOf(prev, myColor, "r")) {
+      return "rook_blunder";
+    }
 
     // Our King moved 2 files -> Castling!
     const prevK = prev.find((p) => p.color === myColor && p.type === "k");
@@ -513,6 +514,12 @@
     const prevBackRooks = prev.filter((p) => p.color === myColor && p.type === "r" && isBack(p.rank)).length;
     const currBackRooks = curr.filter((p) => p.color === myColor && p.type === "r" && isBack(p.rank)).length;
     if (currBackRooks > prevBackRooks) return "rook_7th_rank";
+
+    // Our Pawn newly pushed to 6th/7th rank (Gülbatur!)
+    const isDeepPawn = (r) => (myColor === "w" ? r === 6 || r === 7 : r === 3 || r === 2);
+    const prevDeepPawns = prev.filter((p) => p.color === myColor && p.type === "p" && isDeepPawn(p.rank)).length;
+    const currDeepPawns = curr.filter((p) => p.color === myColor && p.type === "p" && isDeepPawn(p.rank)).length;
+    if (currDeepPawns > prevDeepPawns) return "passed_pawn_march";
 
     return null;
   }
@@ -661,18 +668,43 @@
     }
   }
 
+  function isPassedPawnPush(chessAfter, lastMove) {
+    if (lastMove.piece !== "p" || lastMove.promotion) return false;
+    const toRank = parseInt(lastMove.to[1], 10);
+    const isDeep = lastMove.color === "w" ? toRank >= 6 : toRank <= 3;
+    if (!isDeep) return false;
+    // Check if no enemy pawns stand ahead on same or adjacent files (true passed pawn / Gülbatur!)
+    const fileIdx = lastMove.to.charCodeAt(0) - 97;
+    const enemy = lastMove.color === "w" ? "b" : "w";
+    const board = chessAfter.board();
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const cell = board[r][c];
+        if (!cell || cell.color !== enemy || cell.type !== "p") continue;
+        const ef = cell.square.charCodeAt(0) - 97;
+        const er = parseInt(cell.square[1], 10);
+        if (Math.abs(ef - fileIdx) <= 1) {
+          if (lastMove.color === "w" && er > toRank) return false;
+          if (lastMove.color === "b" && er < toRank) return false;
+        }
+      }
+    }
+    return true;
+  }
+
   function classifySanMove(chess, lastMove, myColor) {
     const isMine = lastMove.color === myColor;
     if (settings.onlyMyMoves && !isMine && !chess.isGameOver()) return null;
 
     if (chess.isCheckmate()) return isMine ? "checkmate_win" : "checkmate_loss";
-    if (chess.isStalemate() || chess.isDraw()) return "stalemate_draw";
+    if (chess.isStalemate() || chess.isDraw()) return "defense_alarm";
     if (isMine && isBrilliantSacrifice(chess, lastMove)) return "brilliant_sac";
     if (isMine && isForkMove(chess, lastMove)) return "fork";
-    if (isMine && isDoubleCheck(chess, lastMove.color)) return "double_check";
+    if (isMine && (isDoubleCheck(chess, lastMove.color) || lastMove.flags.includes("e"))) {
+      return "sneaky_trap";
+    }
     if (lastMove.captured === "q") return isMine ? "queen_capture" : "queen_blunder";
     if (isMine && lastMove.promotion) return "promotion";
-    if (isMine && lastMove.flags.includes("e")) return "en_passant";
     if (isMine && lastMove.piece === "r") {
       const fromRank = parseInt(lastMove.from[1], 10);
       const toRank = parseInt(lastMove.to[1], 10);
@@ -683,8 +715,8 @@
         return "rook_7th_rank";
       }
     }
-    if (isMine && chess.isCheck()) return "check";
-    if (isMine && lastMove.captured === "r") return "capture_big";
+    if (isMine && isPassedPawnPush(chess, lastMove)) return "passed_pawn_march";
+    if (!isMine && lastMove.captured === "r") return "rook_blunder";
     if (isMine && (lastMove.flags.includes("k") || lastMove.flags.includes("q"))) return "castling";
     return null;
   }
